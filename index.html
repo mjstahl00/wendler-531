@@ -116,6 +116,16 @@ h1.s{font-size:28px;margin:4px 0 0}
 .urow:last-child{border-bottom:0}
 .urow .nm{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .urow .em{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.erow{display:grid;grid-template-columns:36px minmax(0,1fr) minmax(0,1fr) 40px;gap:6px;align-items:center;margin-top:6px}
+.erow.h{font-size:12px;font-weight:600;color:var(--mute);margin-top:6px;text-align:center}
+.erow.h span:first-child{text-align:left}
+.erow .l{font-size:15px;font-weight:600}
+.erow.j .l{color:var(--maroon)}
+.erow input{height:40px;padding:0 6px;border-radius:8px;font-size:16px;text-align:center}
+.dinp{height:44px;padding:0 10px;border:1px solid var(--field);border-radius:10px;background:#fff;font-size:16px;color:var(--ink);width:100%;min-width:0}
+.xbtn{width:40px;height:40px;border:1px solid var(--field);border-radius:8px;background:#fff;color:var(--maroon);font-size:20px;line-height:1;cursor:pointer}
+.wkh:disabled{cursor:default}
+.wk.dim{opacity:.55}
 .tag{margin-left:4px;padding:2px 6px;border-radius:6px;background:#F3DDE0;font-size:11px;font-weight:600;color:var(--maroon)}
 .foot{margin-top:auto;display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--mute)}
 .link{color:var(--maroon);font-weight:600;background:none;border:0;font-size:inherit;cursor:pointer;padding:10px 0}
@@ -138,6 +148,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const LIFTS = ['Bench', 'Deadlift', 'Shoulder Press', 'Squat'];
 const JOKER_PROGRAM = '5/3/1 with Jokers';
 const FORMULAS = ['Epley', 'Brzycki', 'Landers', 'Lombardi'];
+const fKey = f => FORMULAS.find(x => x.toLowerCase() === String(f || '').toLowerCase()) || 'Brzycki';
 
 /* ========= pure logic (also used by the tests) ========= */
 const Logic = {
@@ -204,6 +215,7 @@ const svgChevR = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" st
 const svgChevD = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6B625E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 const svgInfo = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B625E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>';
 const svgDown = c => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>`;
+const svgPencil = c => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>`;
 const svgTrash = c => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>`;
 
 function userName() {
@@ -672,6 +684,7 @@ function repMaxChart(rows, lift) {
 /* ========= log ========= */
 function renderLog() {
   const L = S.lg = S.lg || { lift: 'all', wt: '', open: 'auto', shown: 30, rows: null };
+  L.edit = null;
   const liftOpts = ['all'].concat(LIFTS).map(l => `<option value="${esc(l)}" ${l === L.lift ? 'selected' : ''}>${l === 'all' ? 'All lifts' : esc(l)}</option>`).join('');
   app().innerHTML = `<div class="screen nums">
     <div class="bar"><a class="homelink" href="#/">${svgHome} Home</a></div>
@@ -713,12 +726,13 @@ function paintLog() {
   if (!n) { list.innerHTML = `<div class="card chartempty">${(L.rows || []).length ? 'No workouts with Set 3 at that weight.' : 'No workouts yet. Save one from a lift on Home and it shows up here.'}</div>`; return; }
   const openId = L.open === 'auto' ? rows[0].id : L.open;
   list.innerHTML = rows.slice(0, L.shown).map(r => {
-    const isOpen = r.id === openId;
+    const isOpen = r.id === openId, E = L.edit && L.edit.id === r.id ? L.edit : null;
     let sum = `Week ${r.week}`;
     if (r.set3) sum += ` · ${Logic.fmt(r.set3.weight)}×${r.set3.reps}`;
     if (r.calc_1rm != null) sum += ` · 1RM ${Logic.fmt(r.calc_1rm)}`;
-    const head = `<button class="wkh" data-act="logtoggle" data-id="${r.id}" aria-expanded="${isOpen}"><div style="min-width:0"><div class="t"><b>${esc(r.lift)}</b><span>${esc(fmtDate(r.workout_date))}</span></div><span class="u">${esc(sum)}</span></div>${isOpen ? svgChevD : svgChevR}</button>`;
-    if (!isOpen) return `<div class="wk">${head}</div>`;
+    const head = `<button class="wkh" data-act="logtoggle" data-id="${r.id}" aria-expanded="${isOpen}" ${L.edit ? 'disabled' : ''}><div style="min-width:0"><div class="t"><b>${esc(r.lift)}</b><span>${esc(fmtDate(r.workout_date))}</span></div><span class="u">${esc(sum)}</span></div>${isOpen ? svgChevD : svgChevR}</button>`;
+    if (E) return `<div class="wk open">${head}${editBody(E)}</div>`;
+    if (!isOpen) return `<div class="wk ${L.edit ? 'dim' : ''}">${head}</div>`;
     const srows = r.sets.map(s => {
       const jk = isType(s, 'joker'), lbl = jk ? 'J' + s.set_number : s.set_number;
       const reps = !jk && s.set_number === 3 ? `<b style="font-weight:600">${s.reps}</b>` : s.reps;
@@ -727,9 +741,89 @@ function paintLog() {
     return `<div class="wk open">${head}<div class="wkb">
       <div class="srow h"><span>Set</span><span>Weight</span><span>Reps</span></div>${srows}
       ${r.notes ? `<div class="wknote">Note: ${esc(r.notes)}</div>` : ''}
-      <button class="btn out" data-act="delask" data-id="${r.id}" style="width:100%;margin-top:10px">${svgTrash('#7D1531')}Delete workout</button></div></div>`;
+      <div class="two" style="gap:8px;margin-top:10px"><button class="btn sm" data-act="edstart" data-id="${r.id}">${svgPencil('#1E1A19')}Edit</button><button class="btn out" data-act="delask" data-id="${r.id}">${svgTrash('#7D1531')}Delete</button></div></div></div>`;
   }).join('') + (n > L.shown ? `<button class="btn sm" data-act="logmore">Show more (${n - L.shown} older)</button>` : '');
 }
+/* ----- edit a saved workout: date, weights, reps, remove a set ----- */
+const toDateInput = d => { const x = new Date(d), p = n => String(n).padStart(2, '0'); return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}`; };
+function editBody(E) {
+  const rows = E.sets.map((s, i) => {
+    const jk = isType(s, 'joker'), lbl = jk ? 'J' + s.set_number : s.set_number, nm = jk ? 'Joker ' + s.set_number : 'Set ' + s.set_number;
+    return `<div class="erow ${jk ? 'j' : ''}"><span class="l">${lbl}</span>
+      <input type="number" step="any" inputmode="decimal" data-eset="${i}" data-f="weight" value="${esc(s.weight)}" aria-label="${nm} weight">
+      <input type="number" step="1" inputmode="numeric" data-eset="${i}" data-f="reps" value="${esc(s.reps)}" aria-label="${nm} reps">
+      <button type="button" class="xbtn" data-act="edremove" data-i="${i}" aria-label="Remove ${nm}">×</button></div>`;
+  }).join('');
+  return `<div class="wkb">
+    <div class="fld"><label for="eddate">Date</label><input class="dinp" id="eddate" type="date" value="${esc(E.date)}"></div>
+    <div class="erow h"><span>Set</span><span>Weight</span><span>Reps</span><span></span></div>${rows}
+    <div class="msg" id="edmsg" style="margin-top:8px">${esc(E.msg)}</div>
+    <div class="two" style="gap:8px;margin-top:8px"><button class="btn" data-act="edcancel">Cancel</button><button class="btn primary" data-act="edsave" id="edsave">Save changes</button></div></div>`;
+}
+function startEdit(id) {
+  const L = S.lg, r = (L.rows || []).find(x => String(x.id) === String(id)); if (!r) return;
+  L.open = r.id;
+  L.edit = { id: r.id, date: toDateInput(r.workout_date), msg: '', sets: r.sets.map(s => ({ set_type: s.set_type, set_number: s.set_number, weight: String(s.weight), reps: String(s.reps) })) };
+  paintLog();
+}
+function syncEdit() { // copy what is typed in the boxes back into the edit state
+  const E = S.lg && S.lg.edit; if (!E) return;
+  const d = $('#eddate'); if (d) E.date = d.value;
+  document.querySelectorAll('[data-eset]').forEach(inp => { const s = E.sets[Number(inp.dataset.eset)]; if (s) s[inp.dataset.f] = inp.value; });
+}
+function removeSet(i) {
+  syncEdit();
+  const E = S.lg.edit; E.sets.splice(i, 1); E.msg = '';
+  let k = 0; E.sets.forEach(s => { if (isType(s, 'joker')) s.set_number = ++k; }); // keep jokers numbered 1, 2, 3…
+  paintLog();
+}
+function askEditConfirm() {
+  const d = document.createElement('div');
+  d.className = 'sheet'; d.id = 'edsheet';
+  d.innerHTML = `<div><div style="font-size:20px;font-weight:700">Remove Set 3?</div>
+    <div style="font-size:14px;color:var(--mute);line-height:1.4">The calculated 1RM comes from Set 3, so it will be cleared for this workout.</div>
+    <div class="two" style="gap:8px;margin-top:4px"><button class="btn" data-act="edsheetcancel">Cancel</button><button class="btn primary" data-act="edforce">Save anyway</button></div></div>`;
+  document.body.appendChild(d);
+}
+async function saveEdit(force) {
+  syncEdit();
+  const L = S.lg, E = L.edit, r = (L.rows || []).find(x => x.id === E.id), msg = $('#edmsg');
+  const fail = t => { E.msg = t; msg.className = 'msg'; msg.textContent = t; };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(E.date) || isNaN(new Date(E.date + 'T12:00:00'))) return fail('Pick a date.');
+  const sets = [];
+  for (const s of E.sets) {
+    const w = parseFloat(s.weight), rp = Number(s.reps), nm = isType(s, 'joker') ? 'Joker ' + s.set_number : 'Set ' + s.set_number;
+    if (!(w > 0 && w <= 2000)) return fail(`${nm}: enter a weight.`);
+    if (!(s.reps !== '' && Number.isInteger(rp) && rp >= 1 && rp <= 99)) return fail(`${nm}: reps should be a whole number from 1 to 99.`);
+    sets.push({ set_type: s.set_type, set_number: s.set_number, weight: w, reps: rp });
+  }
+  if (!sets.length) return fail('A workout needs at least one set. To remove the whole workout, use Delete.');
+  // keep the original time of day, change only the day
+  let pDate = r.workout_date;
+  if (E.date !== toDateInput(r.workout_date)) {
+    const o = new Date(r.workout_date), [y, m, d] = E.date.split('-').map(Number);
+    pDate = new Date(y, m - 1, d, o.getHours(), o.getMinutes(), o.getSeconds()).toISOString();
+  }
+  // the calculated 1RM follows Set 3, using the formula this workout was saved with
+  const s3 = sets.find(s => isType(s, 'working') && s.set_number === 3);
+  let calc = r.calc_1rm == null ? null : Number(r.calc_1rm);
+  if (r.calc_1rm != null || r.calc_formula) calc = s3 ? Logic.est1RM(fKey(r.calc_formula), s3.weight, s3.reps) : null;
+  if (r.calc_1rm != null && !s3 && !force) return askEditConfirm();
+  const btn = $('#edsave'); btn.disabled = true; msg.className = 'msg ok'; msg.textContent = 'Saving…';
+  const { error } = await sb.rpc('update_workout', { p_id: r.id, p_date: pDate, p_calc_1rm: calc, p_sets: sets });
+  if (error) {
+    btn.disabled = false;
+    return fail('Couldn’t save: ' + error.message + (error.code === 'PGRST202' || /update_workout/.test(error.message) ? ' The update 3 SQL may not have been run yet.' : ''));
+  }
+  Object.assign(r, { workout_date: pDate, calc_1rm: calc, sets: sets.slice().sort((a, b) => isType(a, 'working') === isType(b, 'working') ? a.set_number - b.set_number : (isType(a, 'working') ? -1 : 1)) });
+  r.set3 = r.sets.find(s => isType(s, 'working') && s.set_number === 3) || null;
+  L.rows.sort((a, b) => new Date(b.workout_date) - new Date(a.workout_date) || b.id - a.id);
+  L.edit = null; L.open = r.id;
+  S.wk = {}; S.last = {};
+  paintLog();
+  loadLast().catch(console.error);
+}
+
 function askDelete(id) {
   const r = (S.lg.rows || []).find(x => String(x.id) === String(id)); if (!r) return;
   const d = document.createElement('div');
@@ -973,8 +1067,14 @@ document.addEventListener('click', e => {
   else if (a === 'savesettings') saveSettings();
   else if (a === 'rmview') { S.rm.view = b.dataset.v; paintRepMaxes(); }
   else if (a === 'logtoggle') { const id = Number(b.dataset.id), L = S.lg, cur = L.open === 'auto' ? (logFiltered()[0] || {}).id : L.open; L.open = cur === id ? null : id; paintLog(); }
-  else if (a === 'logmore') { S.lg.shown += 30; paintLog(); }
-  else if (a === 'logclear') { S.lg.wt = ''; $('#logwt').value = ''; S.lg.shown = 30; S.lg.open = 'auto'; paintLog(); }
+  else if (a === 'logmore') { syncEdit(); S.lg.shown += 30; paintLog(); }
+  else if (a === 'edstart') startEdit(b.dataset.id);
+  else if (a === 'edremove') removeSet(Number(b.dataset.i));
+  else if (a === 'edcancel') { S.lg.edit = null; paintLog(); }
+  else if (a === 'edsave') saveEdit(false);
+  else if (a === 'edforce') { $('#edsheet').remove(); saveEdit(true); }
+  else if (a === 'edsheetcancel') $('#edsheet').remove();
+  else if (a === 'logclear') { S.lg.edit = null; S.lg.wt = ''; $('#logwt').value = ''; S.lg.shown = 30; S.lg.open = 'auto'; paintLog(); }
   else if (a === 'delask') askDelete(b.dataset.id);
   else if (a === 'delcancel') $('#delsheet').remove();
   else if (a === 'delgo') doDelete(b.dataset.id);
@@ -988,13 +1088,13 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => {
   const t = e.target;
-  if (t.id === 'logwt' && S.lg) { S.lg.wt = t.value; S.lg.shown = 30; S.lg.open = 'auto'; paintLog(); }
+  if (t.id === 'logwt' && S.lg) { S.lg.edit = null; S.lg.wt = t.value; S.lg.shown = 30; S.lg.open = 'auto'; paintLog(); }
   else if (t.id === 'delconfirm') { const g = $('#delallgo'); if (g) g.disabled = t.value !== 'DELETE'; }
 });
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'rmlift' && S.rm) { S.rm.lift = t.value; loadRepMaxes(); }
-  else if (t.id === 'loglift' && S.lg) { S.lg.lift = t.value; S.lg.open = 'auto'; S.lg.shown = 30; loadLog(); }
+  else if (t.id === 'loglift' && S.lg) { S.lg.edit = null; S.lg.lift = t.value; S.lg.open = 'auto'; S.lg.shown = 30; loadLog(); }
   else if (t.id === 'pglift' && S.pg) { S.pg.lift = t.value; renderProgress(); }
 });
 document.addEventListener('submit', e => { if (e.target.id === 'siform') { e.preventDefault(); doSignIn(); } });
